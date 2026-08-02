@@ -1,0 +1,403 @@
+{
+  "metadata": {
+    "total_rooms": 6,
+    "total_walls": 16,
+    "total_doors": 7,
+    "total_windows": 6,
+    "exterior_walls": 5,
+    "interior_walls": 11,
+    "validation_report": {
+      "issues": []
+    },
+    "design_issues": [],
+    "candidate_score": 123.1,
+    "layout_name": "front-biased-horizontal",
+    "adjacency_targets": [
+      [
+        "bedroom",
+        "bathroom"
+      ],
+      [
+        "living",
+        "kitchen"
+      ],
+      [
+        "living",
+        "bedroom"
+      ]
+    ],
+    "plan_score": 107,
+    "constraint_warnings": [],
+    "constraint_errors": []
+  },
+  "rooms": [
+    {
+      "id": "Living_1",
+      "type": "living",
+      "area": 44.61,
+      "centroid": [
+        4.36,
+        11.18
+      ]
+    },
+    {
+      "id": "Kitchen_2",
+      "type": "kitchen",
+      "area": 44.61,
+      "centroid": [
+        7.09,
+        11.18
+      ]
+    },
+    {
+      "id": "Bedroom_3",
+      "type": "bedroom",
+      "area": 44.61,
+      "centroid": [
+        12.54,
+        11.18
+      ]
+    },
+    {
+      "id": "Bedroom_4",
+      "type": "bedroom",
+      "area": 44.61,
+      "centroid": [
+        9.82,
+        11.18
+      ]
+    },
+    {
+      "id": "Bathroom_5",
+      "type": "bathroom",
+      "area": 44.61,
+      "centroid": [
+        7.09,
+        11.18
+      ]
+    },
+    {
+      "id": "Bathroom_6",
+      "type": "bathroom",
+      "area": 44.61,
+      "centroid": [
+        4.36,
+        11.18
+      ]
+    }
+  ],
+  "walls": [
+    {
+      "id": "W0000",
+      "length": 2.73,
+      "exterior": false,
+      "rooms": [
+        "Living_1",
+        "Bathroom_6"
+      ]
+    },
+    {
+      "id": "W0001",
+      "length": 16.36,
+      "exterior": false,
+      "rooms": [
+        "Living_1",
+        "Bathroom_6"
+      ]
+    },
+    {
+      "id": "W0002",
+      "length": 2.73,
+      "exterior": false,
+      "rooms": [
+        "Living_1",
+        "Bathroom_6"
+      ]
+    },
+    {
+      "id": "W0003",
+      "length": 2.73,
+      "exterior": false,
+      "rooms": [
+        "Kitchen_2",
+        "Bathroom_5"
+      ]
+    },
+    {
+      "id": "W0004",
+      "length": 16.36,
+      "exterior": false,
+      "rooms": [
+        "Bathroom_5",
+        "Living_1"
+      ]
+    },
+    {
+      "id": "W0005",
+      "length": 16.36,
+      "exterior": false,
+      "rooms": [
+        "Bathroom_6",
+        "Living_1"
+      ]
+    },
+    {
+      "id": "W0006",
+      "length": 16.36,
+      "exterior": false,
+      "rooms": [
+        "Living_1",
+        "Kitchen_2"
+      ]
+    },
+    {
+      "id": "W0007",
+      "length": 2.73,
+      "exterior": false,
+      "rooms": [
+        "Kitchen_2",
+        "Bathroom_5"
+      ]
+    },
+    {
+      "id": "W0008",
+      "length": 2.73,
+      "exterior": true,
+      "rooms": [
+        "Bedroom_4"
+      ]
+    },
+    {
+      "id": "W0009",
+      "length": 16.36,
+      "exterior": false,
+      "rooms": [
+        "Bathroom_5",
+        "Kitchen_2"
+      ]
+    },
+    {
+      "id": "W0010",
+      "length": 16.36,
+      "exterior": false,
+      "rooms": [
+        "Kitchen_2",
+        "Bedroom_4"
+      ]
+    },
+    {
+      "id": "W0011",
+      "length": 2.73,
+      "exterior": true,
+      "rooms": [
+        "Bedroom_4"
+      ]
+    },
+    {
+      "id": "W0012",
+      "length": 2.73,
+      "exterior": true,
+      "rooms": [
+        "Bedroom_3"
+      ]
+    },
+    {
+      "id": "W0013",
+      "length": 16.36,
+      "exterior": false,
+      "rooms": [
+        "Bedroom_3",
+        "Bedroom_4"
+      ]
+    },
+    {
+      "id": "W0014",
+      "length": 2.73,
+      "exterior": true,
+      "rooms": [
+        "Bedroom_3"
+      ]
+    },
+    {
+      "id": "W0015",
+      "length": 16.36,
+      "exterior": true,
+      "rooms": [
+        "Bedroom_3"
+      ]
+    }
+  ],
+  "doors": [
+    {
+      "wall_id": "W0009",
+      "center": [
+        8.45,
+        11.18
+      ],
+      "width": 0.9,
+      "rooms": [
+        "Bathroom_5",
+        "Kitchen_2"
+      ],
+      "is_exterior": false,
+      "door_type": "interior_swing"
+    },
+    {
+      "wall_id": "W0006",
+      "center": [
+        5.73,
+        11.18
+      ],
+      "width": 0.9,
+      "rooms": [
+        "Living_1",
+        "Kitchen_2"
+      ],
+      "is_exterior": false,
+      "door_type": "interior_swing"
+    },
+    {
+      "wall_id": "W0010",
+      "center": [
+        8.45,
+        11.18
+      ],
+      "width": 0.9,
+      "rooms": [
+        "Kitchen_2",
+        "Bedroom_4"
+      ],
+      "is_exterior": false,
+      "door_type": "interior_swing"
+    },
+    {
+      "wall_id": "W0001",
+      "center": [
+        3.0,
+        11.18
+      ],
+      "width": 0.9,
+      "rooms": [
+        "Living_1",
+        "Bathroom_6"
+      ],
+      "is_exterior": false,
+      "door_type": "interior_swing"
+    },
+    {
+      "wall_id": "W0004",
+      "center": [
+        5.73,
+        11.18
+      ],
+      "width": 0.9,
+      "rooms": [
+        "Bathroom_5",
+        "Living_1"
+      ],
+      "is_exterior": false,
+      "door_type": "interior_swing"
+    },
+    {
+      "wall_id": "W0013",
+      "center": [
+        11.18,
+        11.18
+      ],
+      "width": 0.9,
+      "rooms": [
+        "Bedroom_3",
+        "Bedroom_4"
+      ],
+      "is_exterior": false,
+      "door_type": "interior_swing"
+    },
+    {
+      "wall_id": "W0015",
+      "center": [
+        13.91,
+        11.18
+      ],
+      "width": 0.9,
+      "rooms": [
+        "Bedroom_3"
+      ],
+      "is_exterior": true,
+      "door_type": "exterior_swing"
+    }
+  ],
+  "windows": [
+    {
+      "wall_id": "W0008",
+      "center": [
+        9.82,
+        3.0
+      ],
+      "width": 1.5,
+      "room": "Bedroom_4",
+      "room_type": "bedroom",
+      "sill_height": 0.9,
+      "glazing": "double_pane"
+    },
+    {
+      "wall_id": "W0011",
+      "center": [
+        9.82,
+        19.36
+      ],
+      "width": 1.5,
+      "room": "Bedroom_4",
+      "room_type": "bedroom",
+      "sill_height": 0.9,
+      "glazing": "double_pane"
+    },
+    {
+      "wall_id": "W0012",
+      "center": [
+        12.54,
+        3.0
+      ],
+      "width": 1.5,
+      "room": "Bedroom_3",
+      "room_type": "bedroom",
+      "sill_height": 0.9,
+      "glazing": "double_pane"
+    },
+    {
+      "wall_id": "W0014",
+      "center": [
+        12.54,
+        19.36
+      ],
+      "width": 1.5,
+      "room": "Bedroom_3",
+      "room_type": "bedroom",
+      "sill_height": 0.9,
+      "glazing": "double_pane"
+    },
+    {
+      "wall_id": "W0015",
+      "center": [
+        13.91,
+        8.59
+      ],
+      "width": 1.5,
+      "room": "Bedroom_3",
+      "room_type": "bedroom",
+      "sill_height": 0.9,
+      "glazing": "double_pane"
+    },
+    {
+      "wall_id": "W0015",
+      "center": [
+        13.91,
+        13.77
+      ],
+      "width": 1.5,
+      "room": "Bedroom_3",
+      "room_type": "bedroom",
+      "sill_height": 0.9,
+      "glazing": "double_pane"
+    }
+  ]
+}

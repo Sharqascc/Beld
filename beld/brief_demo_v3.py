@@ -1,0 +1,17 @@
+from beld.brief.parser import parse_prompt
+from beld.rules.loader import load_rules
+from beld.planner.generator import generate_layout, generate_layout_candidates
+from beld.export import export_json, export_svg
+from beld.rendering import SVGRenderer
+
+prompt = "Design a legal 2 bedroom house for a 500 m2 plot in Vadodara with one car parking, open kitchen, and natural light."
+brief = parse_prompt(prompt)
+rules = load_rules("beld/india_vadodara_rules.yaml", jurisdiction="vadodara")
+print("BRIEF:", brief)
+print("CANDIDATES:")
+for name, rooms, s in generate_layout_candidates(brief, rules):
+    print(name, s, len(rooms))
+plan = generate_layout(brief, rules)
+export_svg(plan, "/content/Beld/output_layout_v3.svg", renderer=SVGRenderer(scale=40, margin=30))
+export_json(plan, "/content/Beld/output_layout_v3.json")
+print(plan.metadata)

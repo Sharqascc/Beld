@@ -113,6 +113,8 @@ def validate_wall_coverage(plan: FloorPlan, tol: float = 1e-6) -> List[str]:
     walls = getattr(plan, "walls", []) or []
 
     for room in rooms:
+        if _room_name(room).lower().startswith("parking") or getattr(room, "room_type", None) == "parking":
+            continue
         polygon = getattr(room, "polygon", None)
         if polygon is None:
             continue
