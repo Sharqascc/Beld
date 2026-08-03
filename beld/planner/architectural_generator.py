@@ -52,16 +52,25 @@ class SimpleWall:
     is_exterior: bool = True
     length: float = 0.0
 
-@dataclass
-class SimpleDoor:
-    door_id: str
-    wall_id: str
-    center: object = None
-    width: float = 0.9
-    room_a: str = ""
-    room_b: str = ""
-    wall_angle: float = 0.0
-    is_exterior: bool = False
+    @property
+    def x1(self):
+        return float(self.line.coords[0][0])
+
+    @property
+    def y1(self):
+        return float(self.line.coords[0][1])
+
+    @property
+    def x2(self):
+        return float(self.line.coords[-1][0])
+
+    @property
+    def y2(self):
+        return float(self.line.coords[-1][1])
+
+    @property
+    def coords(self):
+        return [(self.x1, self.y1), (self.x2, self.y2)]
 
 @dataclass
 class LayoutResult:
