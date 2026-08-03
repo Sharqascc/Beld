@@ -7,6 +7,8 @@ from shapely.geometry import box, Polygon
 from beld.brief.schema import LayoutBrief
 from beld.rules.schema import RuleProfile
 from beld.models import Room
+from dataclasses import dataclass
+from shapely.geometry import LineString
 from .compute_envelope import compute_buildable_envelope
 from .parking import add_parking_zone
 from .compliance import check_compliance
@@ -42,6 +44,24 @@ ADJ_WEIGHTS = {
 
 def _adj_weights_json_safe():
     return [{"from": a, "to": b, "weight": w} for (a, b), w in ADJ_WEIGHTS.items()]
+
+@dataclass
+class SimpleWall:
+    wall_id: str
+    line: object
+    is_exterior: bool = True
+    length: float = 0.0
+
+@dataclass
+class SimpleDoor:
+    door_id: str
+    wall_id: str
+    center: object = None
+    width: float = 0.9
+    room_a: str = ""
+    room_b: str = ""
+    wall_angle: float = 0.0
+    is_exterior: bool = False
 
 @dataclass
 class LayoutResult:
@@ -97,6 +117,41 @@ def _plan_by_bands(envelope: Polygon, brief: LayoutBrief, rules: RuleProfile):
     return rooms
 
 
+
+def _make_simple_doors(rooms: List[Room]):
+    doors = []
+    for i, r in enumerate(rooms):
+        if r.room_type == "living":
+            doors.append(SimpleDoor(
+                door_id=f"{r.id}_entry_door",
+                wall_id=f"wall_{i}_1",
+                room_a=r.id,
+                room_b="outside",
+            ))
+        elif r.room_type == "kitchen":
+            doors.append(SimpleDoor(
+                door_id=f"{r.id}_dining_door",
+                wall_id=f"wall_{i}_2",
+                room_a=r.id,
+                room_b="dining",
+            ))
+        elif r.room_type == "bedroom":
+            doors.append(SimpleDoor(
+                door_id=f"{r.id}_bathroom_door",
+                wall_id=f"wall_{i}_3",
+                room_a=r.id,
+                room_b="bathroom",
+            ))
+    return doors
+
+
+def _make_simple_walls(rooms: List[Room]):
+    walls = []
+    for i, r in enumerate(rooms):
+        walls.append(SimpleWall(f"wall_{i}_1", line=r.polygon.boundary, is_exterior=True, length=float(r.polygon.boundary.length)))
+    return walls
+
+
 def score_architectural_layout(rooms: List[Room]) -> float:
     score = 0.0
     order = [r.room_type for r in rooms]
@@ -122,7 +177,9 @@ def generate_architectural_layout(brief: LayoutBrief, rules: RuleProfile):
     if envelope.is_empty:
         envelope = site
     rooms = _plan_by_bands(envelope, brief, rules)
-    dummy = type('P', (), {'rooms': rooms, 'doors': [], 'windows': [], 'walls': [], 'metadata': {}})()
+    doors = _make_simple_doors(rooms)
+    walls = _make_simple_walls(rooms)
+    dummy = type('P', (), {'rooms': rooms, 'doors': doors, 'windows': [], 'walls': walls, 'metadata': {}})()
     metadata = {
         'layout_name': 'architectural-zoned-bands',
         'architectural_score': score_architectural_layout(rooms),
@@ -130,4 +187,4 @@ def generate_architectural_layout(brief: LayoutBrief, rules: RuleProfile):
         'zone_model': ROOM_ZONE,
         'adjacency_weights': _adj_weights_json_safe(),
     }
-    return LayoutResult(rooms=rooms, metadata=metadata, doors=[], windows=[], walls=[])
+    return LayoutResult(rooms=rooms, metadata=metadata, doors=doors, windows=[], walls=walls)
