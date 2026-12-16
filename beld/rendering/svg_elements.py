@@ -21,6 +21,15 @@ class SVGElementMixin:
             ".compass-north{fill:#222;stroke:#222;stroke-width:0.5;stroke-linejoin:round;}"
             ".compass-south{fill:#ffffff;stroke:#222;stroke-width:1.0;stroke-linejoin:round;}"
             ".compass-label{font-family:'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:700;fill:#222;}"
+            ".dim-line{stroke:#666;stroke-width:0.7;stroke-opacity:0.8;}"
+            ".dim-text{font-family:'Helvetica Neue',Arial,sans-serif;font-size:8px;fill:#444;}"
+            ".dim-text.plot-edge{font-size:10px;font-weight:700;fill:#333;}"
+            ".panel-bg{fill:#fafafa;stroke:#ddd;stroke-width:0.5;}"
+            ".panel-title{font-family:'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:700;fill:#222;}"
+            ".panel-head{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;font-weight:700;fill:#333;}"
+            ".panel-text{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;fill:#444;}"
+            ".panel-err{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;fill:#c00;font-weight:600;}"
+            ".panel-ok{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;fill:#070;font-weight:600;}"
             "</style>"
         )
 
@@ -174,4 +183,140 @@ class SVGElementMixin:
             f'<text class="compass-label" x="{cx:.2f}" '
             f'y="{cy - r - 5:.2f}" text-anchor="middle">N</text>',
         ]
+        return "".join(parts)
+
+    # ------------------------------------------------------------------
+    # Sprint A — schedule, compliance, dimensions
+    # ------------------------------------------------------------------
+
+    draw_dimensions = True
+    draw_schedule = True
+    draw_compliance = True
+    panel_w = 280
+
+    def _ensure_report_data(self, plan):
+        meta = getattr(plan, "metadata", None)
+        if meta is None:
+            try:
+                plan.metadata = {}
+                meta = plan.metadata
+            except Exception:
+                return
+        if "room_schedule" not in meta:
+            try:
+                from beld.schedule import attach_schedule
+                attach_schedule(plan)
+            except Exception:
+                pass
+        if "compliance_report" not in meta:
+            try:
+                from beld.compliance import attach_compliance
+                attach_compliance(plan)
+            except Exception:
+                pass
+
+    def _render_dimensions(self, plan):
+        import math
+        parts = []
+        for room in getattr(plan, "rooms", []) or []:
+            poly = getattr(room, "polygon", None)
+            if poly is None:
+                continue
+            if poly.area < 2.5:
+                continue
+            minx, miny, maxx, maxy = poly.bounds
+            w, d = maxx - minx, maxy - miny
+            yd = miny - 0.5
+            x1, y1 = self._to_svg(minx, yd)
+            x2, y2 = self._to_svg(maxx, yd)
+            parts.append(f'<line class="dim-line" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}"/>')
+            parts.append(f'<text class="dim-text" x="{(x1+x2)/2:.1f}" y="{y1+9:.1f}" text-anchor="middle">{w:.1f}</text>')
+            xd = minx - 0.5
+            x3, y3 = self._to_svg(xd, miny)
+            x4, y4 = self._to_svg(xd, maxy)
+            parts.append(f'<line class="dim-line" x1="{x3:.1f}" y1="{y3:.1f}" x2="{x4:.1f}" y2="{y4:.1f}"/>')
+            parts.append(f'<text class="dim-text" x="{x3-4:.1f}" y="{(y3+y4)/2:.1f}" text-anchor="end" dominant-baseline="middle">{d:.1f}</text>')
+        boundary = (getattr(plan, "metadata", None) or {}).get("plot_boundary")
+        if boundary:
+            n = len(boundary)
+            xs = [p[0] for p in boundary]
+            ys = [p[1] for p in boundary]
+            pcx = (min(xs) + max(xs)) / 2
+            pcy = (min(ys) + max(ys)) / 2
+            for i in range(n):
+                p1, p2 = boundary[i], boundary[(i + 1) % n]
+                L = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+                mx, my = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+                dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+                nx, ny = dy, -dx
+                nl = math.hypot(nx, ny)
+                if nl == 0:
+                    continue
+                nx, ny = nx / nl, ny / nl
+                if (mx + nx * 0.1 - pcx) ** 2 + (my + ny * 0.1 - pcy) ** 2 < (mx - pcx) ** 2 + (my - pcy) ** 2:
+                    nx, ny = -nx, -ny
+                ox, oy = mx + nx * 1.4, my + ny * 1.4
+                sx, sy = self._to_svg(ox, oy)
+                parts.append(f'<text class="dim-text plot-edge" x="{sx:.1f}" y="{sy:.1f}" text-anchor="middle" dominant-baseline="middle">{L:.1f}m</text>')
+        return "".join(parts)
+
+    def _render_schedule_block(self, plan):
+        sched = (getattr(plan, "metadata", None) or {}).get("room_schedule")
+        if not sched:
+            return ""
+        pw = getattr(self, "panel_w", 280)
+        px = self._svg_w - pw + 8
+        y = 20
+        entries = sched.get("entries", [])
+        box_h = 30 + len(entries) * 13 + 30
+        parts = [f'<rect class="panel-bg" x="{px-4}" y="{y-14}" width="{pw-8}" height="{box_h}"/>']
+        parts.append(f'<text class="panel-title" x="{px}" y="{y}">ROOM SCHEDULE</text>')
+        y += 14
+        parts.append(f'<text class="panel-head" x="{px}" y="{y}">Room</text>')
+        parts.append(f'<text class="panel-head" x="{px+100}" y="{y}" text-anchor="end">W</text>')
+        parts.append(f'<text class="panel-head" x="{px+135}" y="{y}" text-anchor="end">D</text>')
+        parts.append(f'<text class="panel-head" x="{px+185}" y="{y}" text-anchor="end">Area</text>')
+        parts.append(f'<text class="panel-head" x="{px+225}" y="{y}" text-anchor="end">O</text>')
+        y += 12
+        for e in entries:
+            nm = (e.get("name") or "")[:12]
+            parts.append(f'<text class="panel-text" x="{px}" y="{y}">{nm}</text>')
+            parts.append(f'<text class="panel-text" x="{px+100}" y="{y}" text-anchor="end">{e.get("width_m",0):.1f}</text>')
+            parts.append(f'<text class="panel-text" x="{px+135}" y="{y}" text-anchor="end">{e.get("depth_m",0):.1f}</text>')
+            parts.append(f'<text class="panel-text" x="{px+185}" y="{y}" text-anchor="end">{e.get("area_m2",0):.1f}</text>')
+            parts.append(f'<text class="panel-text" x="{px+225}" y="{y}" text-anchor="end">{e.get("orientation","")}</text>')
+            y += 13
+        y += 4
+        parts.append(f'<text class="panel-head" x="{px}" y="{y}">TOTAL {sched.get("total_area_m2",0):.1f} m2 ({sched.get("n_rooms",0)} rooms)</text>')
+        return "".join(parts)
+
+    def _render_compliance_block(self, plan):
+        meta = getattr(plan, "metadata", None) or {}
+        rep = meta.get("compliance_report")
+        if not rep:
+            return ""
+        sched = meta.get("room_schedule") or {}
+        sched_h = 30 + len(sched.get("entries", [])) * 13 + 30 if sched else 0
+        pw = getattr(self, "panel_w", 280)
+        px = self._svg_w - pw + 8
+        y = 20 + sched_h + 20
+        rules = rep.get("rules", [])
+        box_h = 30 + max(1, len(rep.get("errors", [])) or min(15, len(rules))) * 12 + 30
+        parts = [f'<rect class="panel-bg" x="{px-4}" y="{y-14}" width="{pw-8}" height="{box_h}"/>']
+        parts.append(f'<text class="panel-title" x="{px}" y="{y}">COMPLIANCE ({rep.get("authority","?")})</text>')
+        y += 12
+        passed = rep.get("passed", False)
+        status = "PASS" if passed else f"{rep.get('n_errors',0)} ERRORS"
+        cls = "panel-ok" if passed else "panel-err"
+        parts.append(f'<text class="{cls}" x="{px}" y="{y}">{status} / {rep.get("n_rules",0)} rules</text>')
+        y += 12
+        errs = rep.get("errors", [])
+        if errs:
+            for e in errs[:12]:
+                parts.append(f'<text class="panel-err" x="{px}" y="{y}">! {e.get("code","")}</text>')
+                y += 12
+        else:
+            for r in rules[:15]:
+                parts.append(f'<text class="panel-text" x="{px}" y="{y}">ok {r.get("code","")}</text>')
+                y += 12
         return "".join(parts)

@@ -65,6 +65,9 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
 
         self._wall_gaps = self._opening_intervals_by_wall(plan)
 
+        self._ensure_report_data(plan)
+        if getattr(self, "draw_schedule", True) or getattr(self, "draw_compliance", True):
+            self._svg_w += getattr(self, "panel_w", 280)
         lines = [
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{self._svg_w:.2f}" height="{self._svg_h:.2f}">',
             self._render_style(),
@@ -88,5 +91,20 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
         for door in plan.doors:
             lines.append(self._render_door(door))
 
+        if getattr(self, "draw_dimensions", True):
+            try:
+                lines.append(self._render_dimensions(plan))
+            except Exception:
+                pass
+        if getattr(self, "draw_schedule", True):
+            try:
+                lines.append(self._render_schedule_block(plan))
+            except Exception:
+                pass
+        if getattr(self, "draw_compliance", True):
+            try:
+                lines.append(self._render_compliance_block(plan))
+            except Exception:
+                pass
         lines.append("</svg>")
         return "".join(lines)
