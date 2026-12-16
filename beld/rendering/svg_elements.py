@@ -17,7 +17,10 @@ class SVGElementMixin:
             ".window{fill:#ffffff;fill-opacity:1;stroke:#222;stroke-width:1.4;}"
             ".plot-boundary{fill:none;stroke:#666;stroke-width:1.6;stroke-dasharray:8,5;stroke-linejoin:round;}"
             ".plot-boundary-label{font-family:'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:600;fill:#444;font-style:italic;}"
-            ".compass{font-family:'Helvetica Neue',Arial,sans-serif;font-size:14px;font-weight:700;fill:#222;}"
+            ".compass-ring{fill:#ffffff;fill-opacity:0.92;stroke:#222;stroke-width:1.4;}"
+            ".compass-north{fill:#222;stroke:#222;stroke-width:0.5;stroke-linejoin:round;}"
+            ".compass-south{fill:#ffffff;stroke:#222;stroke-width:1.0;stroke-linejoin:round;}"
+            ".compass-label{font-family:'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:700;fill:#222;}"
             "</style>"
         )
 
@@ -151,8 +154,24 @@ class SVGElementMixin:
                 f'PLOT  {area:.1f} m²</text>')
 
     def _render_compass(self) -> str:
-        # small compass in top-right corner of the canvas
-        cx = self._svg_w - self.margin + 10
-        cy = self.margin + 4
-        return (f'<text class="compass" x="{cx:.2f}" y="{cy:.2f}" '
-                f'text-anchor="end">N ↑</text>')
+        """Compact compass rose in the top-right corner of the canvas."""
+        r = 20.0
+        cx = self._svg_w - self.margin - r - 2
+        cy = self.margin + r + 2
+        parts = [
+            f'<circle class="compass-ring" cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}"/>',
+            # north half of the needle (filled)
+            f'<polygon class="compass-north" '
+            f'points="{cx:.2f},{cy - r * 0.82:.2f} '
+            f'{cx - r * 0.30:.2f},{cy:.2f} '
+            f'{cx + r * 0.30:.2f},{cy:.2f}"/>',
+            # south half of the needle (outline only)
+            f'<polygon class="compass-south" '
+            f'points="{cx:.2f},{cy + r * 0.82:.2f} '
+            f'{cx - r * 0.30:.2f},{cy:.2f} '
+            f'{cx + r * 0.30:.2f},{cy:.2f}"/>',
+            # "N" label above the ring
+            f'<text class="compass-label" x="{cx:.2f}" '
+            f'y="{cy - r - 5:.2f}" text-anchor="middle">N</text>',
+        ]
+        return "".join(parts)
