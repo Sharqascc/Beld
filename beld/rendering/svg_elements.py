@@ -58,11 +58,13 @@ class SVGElementMixin:
         pts = " ".join(self._pt(x, y) for x, y in room.polygon.exterior.coords[:-1])
         c = room.polygon.centroid
         cx, cy = self._to_svg(c.x, c.y)
+        area = room.polygon.area if room.polygon else 0.0
+        title = (room.room_type or "room").upper()
         lines = [
             f'<polygon class="room" points="{pts}"/>',
-            f'<text class="label" x="{cx:.2f}" y="{cy:.2f}" dy="-4">',
-            f'<tspan>{room.id}</tspan>',
-            f'<tspan class="label-sub" x="{cx:.2f}" dy="14">({room.room_type})</tspan>',
+            f'<text class="label" x="{cx:.2f}" y="{cy:.2f}" dy="-2">',
+            f'<tspan>{title}</tspan>',
+            f'<tspan class="label-sub" x="{cx:.2f}" dy="13">{area:.1f} m²</tspan>',
             "</text>",
         ]
         return "".join(lines)
@@ -184,10 +186,10 @@ class SVGElementMixin:
                 f'PLOT  {area:.1f} m²</text>')
 
     def _render_compass(self) -> str:
-        """Compact compass rose in the top-right corner of the canvas."""
-        r = 20.0
-        cx = self._svg_w - self.margin - r - 2
-        cy = self.margin + r + 2
+        """Compact compass rose — top-left, below the title block."""
+        r = 13.0
+        cx = 45.0
+        cy = 88.0
         parts = [
             f'<circle class="compass-ring" cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}"/>',
             # north half of the needle (filled)
@@ -530,3 +532,135 @@ class SVGElementMixin:
             parts.append(f'<text class="mat-label" x="{px+20}" y="{y}">{m["name"]}</text>')
             y += 14
         return "".join(parts), box_h
+
+    # ------------------------------------------------------------------
+    # Sprint D — architect's sheet: title block, scale bar, openings, legend
+    # ------------------------------------------------------------------
+
+    draw_title_block = True
+    draw_scale_bar = True
+    draw_openings = True
+    draw_legend = True
+
+    def _render_title_block(self, plan):
+        from datetime import datetime
+        tx, ty = 10, 15
+        date = datetime.now().strftime("%Y-%m-%d")
+        return "".join([
+            f'<text class="panel-title" x="{tx}" y="{ty}">RESIDENTIAL DESIGN</text>',
+            f'<text class="panel-text" x="{tx}" y="{ty+13}">2 BHK · 500 m² · Vadodara</text>',
+            f'<text class="panel-text" x="{tx}" y="{ty+25}">Sheet A-001 · {date}</text>',
+            f'<text class="panel-err" x="{tx}" y="{ty+37}">NOT FOR CONSTRUCTION</text>',
+        ])
+
+    def _render_scale_bar(self, plan):
+        bar_x = 15
+        bar_y = self._svg_h - 30
+        seg_px = getattr(self, "scale", 40)
+        n = 5
+        bar_h = 5
+        parts = []
+        for i in range(n):
+            x = bar_x + i * seg_px
+            fill = "#222" if i % 2 == 0 else "#fff"
+            parts.append(
+                f'<rect x="{x:.1f}" y="{bar_y:.1f}" width="{seg_px}" '
+                f'height="{bar_h}" fill="{fill}" stroke="#222" stroke-width="0.5"/>'
+            )
+        for i in range(n + 1):
+            x = bar_x + i * seg_px
+            parts.append(
+                f'<text class="panel-text" x="{x:.1f}" y="{bar_y - 3:.1f}" '
+                f'text-anchor="middle">{i}</text>'
+            )
+        parts.append(
+            f'<text class="panel-text" x="{bar_x + n * seg_px + 8:.1f}" '
+            f'y="{bar_y + bar_h:.1f}">m</text>'
+        )
+        return "".join(parts)
+
+    def _render_openings_block(self, plan, y0=6):
+        doors = getattr(plan, "doors", []) or []
+        windows = getattr(plan, "windows", []) or []
+        n_total = len(doors) + len(windows)
+        if n_total == 0:
+            return "", 0
+        pw = getattr(self, "panel_w", 280)
+        px = self._svg_w - pw + 8
+        box_h = 30 + n_total * 11 + 14
+        parts = [f'<rect class="panel-bg" x="{px-4}" y="{y0}" width="{pw-8}" height="{box_h}"/>']
+        y = y0 + 14
+        parts.append(f'<text class="panel-title" x="{px}" y="{y}">OPENING SCHEDULE</text>')
+        y += 12
+        parts.append(f'<text class="panel-head" x="{px}" y="{y}">Tag</text>')
+        parts.append(f'<text class="panel-head" x="{px+35}" y="{y}">Type</text>')
+        parts.append(f'<text class="panel-head" x="{px+180}" y="{y}" text-anchor="end">W</text>')
+        parts.append(f'<text class="panel-head" x="{px+225}" y="{y}" text-anchor="end">H</text>')
+        y += 11
+        for i, d in enumerate(doors, 1):
+            dt = (getattr(d, "door_type", "door") or "door")[:14]
+            dw = getattr(d, "width", 0) or 0
+            parts.append(f'<text class="panel-text" x="{px}" y="{y}">D{i}</text>')
+            parts.append(f'<text class="panel-text" x="{px+35}" y="{y}">{dt}</text>')
+            parts.append(f'<text class="panel-text" x="{px+180}" y="{y}" text-anchor="end">{dw:.2f}</text>')
+            parts.append(f'<text class="panel-text" x="{px+225}" y="{y}" text-anchor="end">2.10</text>')
+            y += 11
+        for i, w in enumerate(windows, 1):
+            wt = (getattr(w, "window_type", "window") or "window")[:14]
+            ww = getattr(w, "width", 0) or 0
+            wh = getattr(w, "height", 0) or 0
+            parts.append(f'<text class="panel-text" x="{px}" y="{y}">W{i}</text>')
+            parts.append(f'<text class="panel-text" x="{px+35}" y="{y}">{wt}</text>')
+            parts.append(f'<text class="panel-text" x="{px+180}" y="{y}" text-anchor="end">{ww:.2f}</text>')
+            parts.append(f'<text class="panel-text" x="{px+225}" y="{y}" text-anchor="end">{wh:.2f}</text>')
+            y += 11
+        return "".join(parts), box_h
+
+    def _render_legend_block(self, plan, y0=6):
+        items = [
+            ('stroke="#666" stroke-width="1.6" stroke-dasharray="8,5"', "Plot boundary"),
+            ('stroke="#c84" stroke-width="1.2" stroke-dasharray="6,3"', "Setback line"),
+            ('stroke="#e88" stroke-width="0.8"', "Sun path (summer)"),
+            ('stroke="#68a" stroke-width="0.8"', "Sun path (winter)"),
+            ('stroke="#2a5" stroke-width="2.5"', "Gate"),
+            ('stroke="#468" stroke-width="1.5" stroke-dasharray="3,3"', "Driveway"),
+        ]
+        pw = getattr(self, "panel_w", 280)
+        px = self._svg_w - pw + 8
+        box_h = 30 + len(items) * 14 + 14
+        parts = [f'<rect class="panel-bg" x="{px-4}" y="{y0}" width="{pw-8}" height="{box_h}"/>']
+        y = y0 + 14
+        parts.append(f'<text class="panel-title" x="{px}" y="{y}">LEGEND</text>')
+        y += 16
+        for style, label in items:
+            parts.append(f'<line x1="{px}" y1="{y-3}" x2="{px+18}" y2="{y-3}" {style}/>')
+            parts.append(f'<text class="mat-label" x="{px+24}" y="{y}">{label}</text>')
+            y += 14
+        return "".join(parts), box_h
+
+    def _panel_stack_height(self, plan):
+        meta = getattr(plan, "metadata", None) or {}
+        h = 6
+        if getattr(self, "draw_schedule", True):
+            n = len((meta.get("room_schedule") or {}).get("entries", []))
+            if n:
+                h += 30 + n * 13 + 30 + 20
+        if getattr(self, "draw_cost", True):
+            h += 30 + 3 * 12 + 14 + 20
+        if getattr(self, "draw_materials", True):
+            h += 30 + 4 * 14 + 16 + 20
+        if getattr(self, "draw_compliance", True):
+            rep = meta.get("compliance_report") or {}
+            errs = rep.get("errors", [])
+            rules = rep.get("rules", [])
+            n = len(errs) if errs else min(15, len(rules))
+            if n:
+                h += 30 + max(1, n) * 12 + 30 + 20
+        if getattr(self, "draw_openings", True):
+            n = (len(getattr(plan, "doors", []) or [])
+                 + len(getattr(plan, "windows", []) or []))
+            if n:
+                h += 30 + n * 11 + 14 + 20
+        if getattr(self, "draw_legend", True):
+            h += 30 + 6 * 14 + 14 + 20
+        return h

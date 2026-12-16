@@ -68,6 +68,12 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
         self._ensure_report_data(plan)
         if getattr(self, "draw_schedule", True) or getattr(self, "draw_compliance", True):
             self._svg_w += getattr(self, "panel_w", 280)
+            try:
+                needed = self._panel_stack_height(plan) + 20
+                if needed > self._svg_h:
+                    self._svg_h = needed
+            except Exception:
+                pass
         lines = [
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{self._svg_w:.2f}" height="{self._svg_h:.2f}">',
             self._render_style(),
@@ -81,6 +87,11 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
             lines.append(self._render_plot_boundary(boundary))
             lines.append(self._render_plot_label(boundary))
         lines.append(self._render_compass())
+        if getattr(self, "draw_title_block", True):
+            try:
+                lines.append(self._render_title_block(plan))
+            except Exception:
+                pass
 
         if getattr(self, "draw_setbacks", True):
             try:
@@ -141,6 +152,23 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
             try:
                 parts_, h_ = self._render_compliance_block(plan, y_cursor)
                 lines.append(parts_); y_cursor += h_ + 20
+            except Exception:
+                pass
+        if getattr(self, "draw_openings", True):
+            try:
+                parts_, h_ = self._render_openings_block(plan, y_cursor)
+                lines.append(parts_); y_cursor += h_ + 20
+            except Exception:
+                pass
+        if getattr(self, "draw_legend", True):
+            try:
+                parts_, h_ = self._render_legend_block(plan, y_cursor)
+                lines.append(parts_); y_cursor += h_ + 20
+            except Exception:
+                pass
+        if getattr(self, "draw_scale_bar", True):
+            try:
+                lines.append(self._render_scale_bar(plan))
             except Exception:
                 pass
         lines.append("</svg>")
