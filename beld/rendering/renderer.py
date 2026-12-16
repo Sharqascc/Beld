@@ -108,19 +108,39 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
         for door in plan.doors:
             lines.append(self._render_door(door))
 
+        if getattr(self, "draw_furniture", True):
+            try:
+                lines.append(self._render_furniture(plan))
+            except Exception:
+                pass
         if getattr(self, "draw_dimensions", True):
             try:
                 lines.append(self._render_dimensions(plan))
             except Exception:
                 pass
+        y_cursor = 6
         if getattr(self, "draw_schedule", True):
             try:
-                lines.append(self._render_schedule_block(plan))
+                parts_, h_ = self._render_schedule_block(plan, y_cursor)
+                lines.append(parts_); y_cursor += h_ + 20
+            except Exception:
+                pass
+        if getattr(self, "draw_cost", True):
+            try:
+                parts_, h_ = self._render_cost_block(plan, y_cursor)
+                lines.append(parts_); y_cursor += h_ + 20
+            except Exception:
+                pass
+        if getattr(self, "draw_materials", True):
+            try:
+                parts_, h_ = self._render_materials_block(plan, y_cursor)
+                lines.append(parts_); y_cursor += h_ + 20
             except Exception:
                 pass
         if getattr(self, "draw_compliance", True):
             try:
-                lines.append(self._render_compliance_block(plan))
+                parts_, h_ = self._render_compliance_block(plan, y_cursor)
+                lines.append(parts_); y_cursor += h_ + 20
             except Exception:
                 pass
         lines.append("</svg>")
