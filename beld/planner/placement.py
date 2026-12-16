@@ -68,9 +68,6 @@ def place_rooms(usable: Polygon, brief, rules,
     areas = _area_by_type(brief, rules)
     seq_types = _sequence(brief, adjacency_targets)
     total_target = sum(areas[t] for t in seq_types) or 1.0
-    built = min(usable.area, total_target * CIRCULATION)
-    scale = built / total_target
-    seq = [(t, areas[t] * scale) for t in seq_types]
 
     minx, miny, maxx, maxy = usable.bounds
     W, H = maxx - minx, maxy - miny
@@ -80,53 +77,71 @@ def place_rooms(usable: Polygon, brief, rules,
     horizontal = (orientation != "vertical")
     pack_span = W if horizontal else H
     stack_span = H if horizontal else W
-    n = len(seq)
 
-    def best_config(d):
-        # enforce per-type minimum depth
-        for t in seq_types:
-            if d < DEFAULT_MIN_DEPTH.get(t, 0) - 1e-9:
-                return None
-        widths = [a / d for _, a in seq]
+    def pack_at(scale, d):
+        scaled = [areas[t] * scale for t in seq_types]
+        widths = [a / d for a in scaled]
         if any(w > pack_span + 1e-9 for w in widths):
             return None
-        best = None
-        max_r = min(4, n)
-        for r in range(1, max_r + 1):
-            total_depth = r * d + (r - 1) * corridor_w
-            if total_depth > stack_span + 1e-9:
+
+        rows, cur, curw = [], [], 0.0
+        for t, a, w in zip(seq_types, scaled, widths):
+            if curw + w > pack_span + 1e-9 and cur:
+                rows.append((list(cur), curw))
+                cur, curw = [], 0.0
+            cur.append((t, a, w))
+            curw += w
+        if cur:
+            rows.append((list(cur), curw))
+
+        n_rows = len(rows)
+        if n_rows > 6:
+            return None
+        stack = n_rows * d + (n_rows - 1) * corridor_w
+        if stack > stack_span + 1e-9:
+            return None
+
+        depth_pen = sum(max(0.0, DEFAULT_MIN_DEPTH.get(t, 1.5) - d)
+                        for t in seq_types)
+        aspect = max(max(d / w, w / d) for row, _ in rows for _, _, w in row)
+        corr_area = (sum(max(rows[i][1], rows[i + 1][1])
+                         for i in range(n_rows - 1)) * corridor_w
+                     if n_rows > 1 else 0.0)
+        return {
+            "scale": scale, "d": d, "rows": rows, "n_rows": n_rows,
+            "depth_pen": depth_pen, "aspect": aspect, "corr_area": corr_area,
+        }
+
+    comfortable = min(1.15, usable.area / total_target) if total_target > 0 else 1.0
+
+    best = None
+    best_key = None
+    scale = comfortable
+    while scale >= 0.4:
+        for j in range(30, 201):  # d from 0.15*stack to 1.0*stack
+            d = stack_span * j / 200.0
+            if d < 0.8:
                 continue
-            for cuts in combinations(range(1, n), r - 1):
-                bounds = (0,) + cuts + (n,)
-                row_w = [sum(widths[bounds[i]:bounds[i + 1]])
-                         for i in range(r)]
-                if any(w > pack_span + 1e-9 for w in row_w):
-                    continue
-                if r == 1:
-                    corridor_area = 0.0
-                else:
-                    corridor_area = sum(
-                        max(row_w[i], row_w[i + 1])
-                        for i in range(r - 1)) * corridor_w
-                key = (round(corridor_area, 3), max(row_w), r)
-                if best is None or key < best[0]:
-                    best = (key, cuts)
-        return best
+            cfg = pack_at(scale, d)
+            if cfg is None:
+                continue
+            key = (
+                1 if cfg["aspect"] > 3.0 else 0,       # strips disqualify
+                1 if cfg["depth_pen"] > 0.5 else 0,    # very shallow disqualify
+                round(cfg["depth_pen"], 2),             # prefer shallow-OK
+                round(cfg["aspect"], 2),                # prefer lower aspect
+                -round(scale, 2),                       # prefer higher scale
+                round(cfg["corr_area"], 2),
+            )
+            if best_key is None or key < best_key:
+                best_key = key
+                best = cfg
+        scale -= 0.05
 
-    candidates = []
-    for i in range(20, 401):
-        d = stack_span * i / 400.0
-        cfg = best_config(d)
-        if cfg is None:
-            continue
-        key, cuts = cfg
-        widths = [a / d for _, a in seq]
-        worst = max(max(d / w, w / d) for w in widths)
-        candidates.append(((round(worst, 3),) + key, d, cuts))
-
-    if not candidates:
+    if best is None:
+        # Ultimate fallback: 1 row at full depth, scale to fit width
         d = stack_span
-        widths = [a / d for _, a in seq]
+        widths = [areas[t] / d for t in seq_types]
         total_w = sum(widths)
         if total_w > pack_span + 1e-9:
             f = pack_span / total_w
@@ -134,15 +149,20 @@ def place_rooms(usable: Polygon, brief, rules,
         return _build_rows(minx, miny, maxx, maxy, d, widths, seq_types,
                            None, horizontal, corridor_w)
 
-    candidates.sort(key=lambda x: x[0])
-    _, d, cuts = candidates[0]
-    widths = [a / d for _, a in seq]
-    return _build_rows(minx, miny, maxx, maxy, d, widths, seq_types,
-                       cuts, horizontal, corridor_w)
+    widths = [areas[t] * best["scale"] / best["d"] for t in seq_types]
+    cuts = []
+    idx = 0
+    for row, _ in best["rows"][:-1]:
+        idx += len(row)
+        cuts.append(idx)
+
+    return _build_rows(minx, miny, maxx, maxy, best["d"], widths, seq_types,
+                       tuple(cuts) if cuts else None, horizontal, corridor_w)
 
 
 def _build_rows(minx, miny, maxx, maxy, d, widths, seq_types, cuts,
                 horizontal, corridor_w):
+    """Build room polygons from packed rows + corridor bands."""
     n = len(widths)
     if cuts is None:
         chunks = [list(range(n))]
@@ -199,3 +219,4 @@ def _build_rows(minx, miny, maxx, maxy, d, widths, seq_types, cuts,
                                   float(corr.area)))
                 x += corridor_w
     return rooms
+

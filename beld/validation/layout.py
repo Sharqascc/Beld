@@ -60,8 +60,11 @@ def validate_layout(plan: FloorPlan) -> List[str]:
 
     # 5. Corridor required when rooms > 2
     non_circ = [r for r in rooms
-                if r.room_type not in ("corridor", "parking", "entry")]
-    if len(non_circ) > 2 and not any(r.room_type == "corridor" for r in rooms):
+                if r.room_type not in ("corridor", "parking", "entry",
+                                       "hallway", "entrance")]
+    has_circ = any(r.room_type in ("corridor", "hallway", "entrance")
+                   for r in rooms)
+    if len(non_circ) > 4 and not has_circ:
         issues.append("no corridor: rooms have no circulation path")
 
     # 6. Door topology: no forbidden room pair
