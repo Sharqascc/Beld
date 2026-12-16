@@ -15,6 +15,9 @@ class SVGElementMixin:
             ".door-arc{stroke:#666;stroke-width:1;fill:none;stroke-dasharray:3,2;}"
             ".ext-door{stroke:#111;stroke-width:2;fill:none;}"
             ".window{fill:#ffffff;fill-opacity:1;stroke:#222;stroke-width:1.4;}"
+            ".plot-boundary{fill:none;stroke:#666;stroke-width:1.6;stroke-dasharray:8,5;stroke-linejoin:round;}"
+            ".plot-boundary-label{font-family:'Helvetica Neue',Arial,sans-serif;font-size:11px;font-weight:600;fill:#444;font-style:italic;}"
+            ".compass{font-family:'Helvetica Neue',Arial,sans-serif;font-size:14px;font-weight:700;fill:#222;}"
             "</style>"
         )
 
@@ -113,3 +116,43 @@ class SVGElementMixin:
             f'<line class="{cls}" x1="{hx:.2f}" y1="{hy:.2f}" x2="{ex:.2f}" y2="{ey:.2f}"/>'
             f'<polyline class="door-arc" points="{arc_pts}"/>'
         )
+
+    # ------------------------------------------------------------------
+    # Plot boundary / site annotations
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _polygon_area(pts):
+        n = len(pts)
+        if n < 3:
+            return 0.0
+        area = 0.0
+        for i in range(n):
+            x1, y1 = pts[i]
+            x2, y2 = pts[(i + 1) % n]
+            area += x1 * y2 - x2 * y1
+        return abs(area) / 2.0
+
+    def _render_plot_boundary(self, boundary) -> str:
+        pts = " ".join(self._pt(x, y) for x, y in boundary)
+        return f'<polygon class="plot-boundary" points="{pts}"/>'
+
+    def _render_plot_label(self, boundary) -> str:
+        if not boundary:
+            return ""
+        xs = [p[0] for p in boundary]
+        ys = [p[1] for p in boundary]
+        # place label just inside the top-left corner of the plot
+        lx = min(xs) + (max(xs) - min(xs)) * 0.01 + 0.4
+        ly = max(ys) - (max(ys) - min(ys)) * 0.01 - 0.4
+        sx, sy = self._to_svg(lx, ly)
+        area = self._polygon_area(boundary)
+        return (f'<text class="plot-boundary-label" x="{sx:.2f}" y="{sy:.2f}">'
+                f'PLOT  {area:.1f} m²</text>')
+
+    def _render_compass(self) -> str:
+        # small compass in top-right corner of the canvas
+        cx = self._svg_w - self.margin + 10
+        cy = self.margin + 4
+        return (f'<text class="compass" x="{cx:.2f}" y="{cy:.2f}" '
+                f'text-anchor="end">N ↑</text>')

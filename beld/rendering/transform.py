@@ -11,6 +11,12 @@ class SVGTransformMixin:
 
     def _setup_transform(self, plan: FloorPlan):
         all_coords = []
+        # include plot boundary (if present) so it isn't clipped off-canvas
+        boundary = None
+        if getattr(plan, "metadata", None):
+            boundary = plan.metadata.get("plot_boundary")
+        if boundary:
+            all_coords.extend(list(boundary))
         for room in plan.rooms:
             all_coords.extend(list(room.polygon.exterior.coords[:-1]))
         if not all_coords:

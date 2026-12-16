@@ -70,6 +70,15 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
             self._render_style(),
         ]
 
+        # site annotations (drawn first, behind the building)
+        boundary = None
+        if getattr(plan, "metadata", None):
+            boundary = plan.metadata.get("plot_boundary")
+        if boundary:
+            lines.append(self._render_plot_boundary(boundary))
+            lines.append(self._render_plot_label(boundary))
+        lines.append(self._render_compass())
+
         for room in plan.rooms:
             lines.append(self._render_room(room))
         for wall in plan.walls:
