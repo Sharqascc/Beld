@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import List
+from typing import List, Optional
 
 from shapely.geometry import Polygon
 
@@ -13,23 +13,27 @@ from .placement import place_rooms
 
 def allocate_rooms(envelope: Polygon, brief: LayoutBrief, rules: RuleProfile,
                    orientation: str = "horizontal",
-                   use_adjacency: bool = True) -> List[Room]:
+                   ordering: str = "adjacency",
+                   force_rows: Optional[int] = None,
+                   use_adjacency: Optional[bool] = None) -> List[Room]:
+    if use_adjacency is not None:
+        ordering = "adjacency" if use_adjacency else "brief"
+
     parking: List[Room] = []
     usable = envelope
-
     want_parking = (
         getattr(rules.plot, "parking_required", False)
         or getattr(brief.preferences, "parking_slots", 0) > 0
     )
     if want_parking:
         slots = getattr(brief.preferences, "parking_slots", 0) or 1
-        road_side = getattr(brief.site, "road_side", None) or "north"
-        park_room, usable = reserve_parking(envelope, slots=slots,
-                                            road_side=road_side)
-        if park_room is not None:
-            parking.append(park_room)
+        road = getattr(brief.site, "road_side", None) or "north"
+        park, usable = reserve_parking(envelope, slots=slots, road_side=road)
+        if park is not None:
+            parking.append(park)
 
-    targets = build_adjacency_targets(brief, rules) if use_adjacency else None
+    targets = build_adjacency_targets(brief, rules) if ordering == "adjacency" else None
     rooms = place_rooms(usable, brief, rules, orientation=orientation,
-                        adjacency_targets=targets)
+                        adjacency_targets=targets, ordering=ordering,
+                        force_rows=force_rows)
     return rooms + parking
