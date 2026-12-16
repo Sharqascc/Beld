@@ -51,6 +51,9 @@ class SVGElementMixin:
             ".furniture-dining_table{fill:#e8dcc4;}"
             ".mat-swatch{stroke:#999;stroke-width:0.5;}"
             ".mat-label{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;fill:#333;}"
+            ".opening-tag{font-family:'Helvetica Neue',Arial,sans-serif;font-size:8px;font-weight:700;fill:#444;}"
+            ".sun-hour-label{font-family:'Helvetica Neue',Arial,sans-serif;font-size:8px;fill:#c66;}"
+            ".sun-hour-dot{fill:#c66;}"
             "</style>"
         )
 
@@ -664,3 +667,70 @@ class SVGElementMixin:
         if getattr(self, "draw_legend", True):
             h += 30 + 6 * 14 + 14 + 20
         return h
+
+    # ------------------------------------------------------------------
+    # Sprint E — opening tags + sun-hour ticks
+    # ------------------------------------------------------------------
+
+    draw_opening_tags = True
+    draw_sunpath_hours = True
+
+    def _render_opening_tags(self, plan):
+        import math as _math
+        doors = getattr(plan, "doors", []) or []
+        windows = getattr(plan, "windows", []) or []
+        parts = []
+        for i, d in enumerate(doors, 1):
+            c = getattr(d, "center", None)
+            if c is None:
+                continue
+            cx_w, cy_w = c
+            ang = float(getattr(d, "wall_angle", 0.0) or 0.0)
+            swing = getattr(d, "swing_side", "right") or "right"
+            perp_sign = -1.0 if swing == "right" else 1.0
+            px = cx_w + _math.sin(ang) * 0.32 * perp_sign
+            py = cy_w - _math.cos(ang) * 0.32 * perp_sign
+            sx, sy = self._to_svg(px, py)
+            parts.append(
+                f'<text class="opening-tag" x="{sx:.1f}" y="{sy:.1f}" '
+                f'text-anchor="middle">D{i}</text>'
+            )
+        for i, w in enumerate(windows, 1):
+            c = getattr(w, "center", None)
+            if c is None:
+                continue
+            cx_w, cy_w = c
+            ang = float(getattr(w, "wall_angle", 0.0) or 0.0)
+            px = cx_w + _math.sin(ang) * 0.32
+            py = cy_w - _math.cos(ang) * 0.32
+            sx, sy = self._to_svg(px, py)
+            parts.append(
+                f'<text class="opening-tag" x="{sx:.1f}" y="{sy:.1f}" '
+                f'text-anchor="middle">W{i}</text>'
+            )
+        return "".join(parts)
+
+    def _render_sunpath_hours(self, plan):
+        from beld.environment import sun_tick_points
+        b = self._plot_boundary(plan)
+        if not b:
+            return ""
+        xs = [p[0] for p in b]
+        ys = [p[1] for p in b]
+        cx = (min(xs) + max(xs)) / 2
+        cy = (min(ys) + max(ys)) / 2
+        size = min(max(xs) - min(xs), max(ys) - min(ys))
+        R = size * 0.4
+        parts = []
+        for x_n, y_n, alt, h in sun_tick_points(22.3, 23.44, (9, 12, 15)):
+            x = cx + x_n * R
+            y = cy + y_n * R
+            sx, sy = self._to_svg(x, y)
+            parts.append(
+                f'<circle class="sun-hour-dot" cx="{sx:.1f}" cy="{sy:.1f}" r="2.5"/>'
+            )
+            parts.append(
+                f'<text class="sun-hour-label" x="{sx:.1f}" y="{sy - 5:.1f}" '
+                f'text-anchor="middle">{h}:00</text>'
+            )
+        return "".join(parts)

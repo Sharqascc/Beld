@@ -102,6 +102,12 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
         if getattr(self, "draw_sunpath", True):
             try:
                 lines.append(self._render_sun_path(plan))
+                if getattr(self, "draw_sunpath_hours", True):
+                    try:
+                        lines.append(self._render_sunpath_hours(plan))
+                    except Exception:
+                        pass
+
             except Exception:
                 pass
         if getattr(self, "draw_driveway", True):
@@ -119,6 +125,11 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
         for door in plan.doors:
             lines.append(self._render_door(door))
 
+        if getattr(self, "draw_opening_tags", True):
+            try:
+                lines.append(self._render_opening_tags(plan))
+            except Exception:
+                pass
         if getattr(self, "draw_furniture", True):
             try:
                 lines.append(self._render_furniture(plan))

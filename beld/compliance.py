@@ -139,7 +139,60 @@ def build_compliance_report(plan, brief=None):
 
 def attach_compliance(plan, brief=None):
     rep = build_compliance_report(plan, brief)
+    try:
+        _add_environment_rules(plan, rep, brief)
+    except Exception:
+        pass
     if getattr(plan, "metadata", None) is None:
         plan.metadata = {}
     plan.metadata["compliance_report"] = rep.to_dict()
     return plan.metadata["compliance_report"]
+
+def _add_environment_rules(plan, rep, brief=None):
+    """Append height + WWR + ventilation rules to the compliance report."""
+    from beld.environment import (
+        room_wwr, room_ventilation_sides, vmc_height_m,
+    )
+    floors = 1
+    if brief is not None and getattr(brief, "site", None) is not None:
+        try:
+            floors = int(getattr(brief.site, "floors", 1) or 1)
+        except Exception:
+            floors = 1
+    h = vmc_height_m(floors)
+    rep.add(code="VMC-HGT-01",
+            description="Building height (plinth + floor-to-floor)",
+            limit="<= 11.5 m (G+2)",
+            actual=f"{h:.2f} m",
+            passed=h <= 11.5)
+
+    windows = list(getattr(plan, "windows", []) or [])
+    for i, r in enumerate(list(getattr(plan, "rooms", []) or [])):
+        rtype = ""
+        try:
+            from beld.schedule import _room_kind
+            rtype = _room_kind(r) or ""
+        except Exception:
+            rtype = (getattr(r, "room_type", "") or "").lower()
+        if not rtype or rtype in ("corridor", "parking"):
+            continue
+
+        wwr, n_win = room_wwr(r, windows)
+        threshold = 0.10 if rtype in ("living", "bedroom", "dining") else 0.05
+        if wwr is None:
+            actual = "n/a"
+        else:
+            actual = f"{wwr * 100:.1f}% ({n_win} win)"
+        rep.add(code=f"NBC-WWR-{rtype.upper()}-{i}",
+                description=f"{rtype} window-to-wall ratio",
+                limit=f">= {threshold * 100:.0f}%",
+                actual=actual,
+                passed=(wwr is not None and wwr >= threshold))
+
+        if rtype in ("living", "bedroom", "dining"):
+            sides = room_ventilation_sides(r, windows)
+            rep.add(code=f"NBC-VENT-{rtype.upper()}-{i}",
+                    description=f"{rtype} cross-ventilation (windows on 2+ faces)",
+                    limit=">= 2 faces",
+                    actual=f"{sides} face(s)",
+                    passed=sides >= 2)
