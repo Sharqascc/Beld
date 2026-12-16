@@ -30,6 +30,14 @@ class SVGElementMixin:
             ".panel-text{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;fill:#444;}"
             ".panel-err{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;fill:#c00;font-weight:600;}"
             ".panel-ok{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9px;fill:#070;font-weight:600;}"
+            ".setback-line{fill:none;stroke:#c84;stroke-width:1.2;stroke-dasharray:6,3;stroke-opacity:0.85;}"
+            ".buildable-envelope{fill:#88b870;fill-opacity:0.06;stroke:none;}"
+            ".sunpath-summer{fill:none;stroke:#e88;stroke-width:0.8;stroke-opacity:0.45;}"
+            ".sunpath-winter{fill:none;stroke:#68a;stroke-width:0.8;stroke-opacity:0.45;}"
+            ".driveway{fill:none;stroke:#468;stroke-width:1.5;stroke-dasharray:3,3;}"
+            ".gate-line{stroke:#2a5;stroke-width:2.5;}"
+            ".gate-post{stroke:#2a5;stroke-width:2.0;}"
+            ".gate-label{font-family:'Helvetica Neue',Arial,sans-serif;font-size:8px;font-weight:700;fill:#2a5;}"
             "</style>"
         )
 
@@ -320,3 +328,129 @@ class SVGElementMixin:
                 parts.append(f'<text class="panel-text" x="{px}" y="{y}">ok {r.get("code","")}</text>')
                 y += 12
         return "".join(parts)
+
+    # ------------------------------------------------------------------
+    # Sprint B — site context: setback, envelope, sun path, gate, driveway
+    # ------------------------------------------------------------------
+
+    draw_setbacks = True
+    draw_sunpath = True
+    draw_driveway = True
+    road_side_default = "north"
+    setback_front_m = 3.0
+    setback_rear_m = 3.0
+    setback_side_m = 1.5
+
+    def _road_side(self, plan):
+        meta = getattr(plan, "metadata", None) or {}
+        return meta.get("road_side") or getattr(self, "road_side_default", "north")
+
+    def _plot_boundary(self, plan):
+        return (getattr(plan, "metadata", None) or {}).get("plot_boundary")
+
+    def _polygon_svg_points(self, poly):
+        pts = []
+        for x, y in poly:
+            sx, sy = self._to_svg(x, y)
+            pts.append(f"{sx:.1f},{sy:.1f}")
+        return " ".join(pts)
+
+    def _render_buildable_envelope(self, plan):
+        from beld.site import compute_setback_envelope
+        b = self._plot_boundary(plan)
+        if not b:
+            return ""
+        env = compute_setback_envelope(
+            b, front=self.setback_front_m, rear=self.setback_rear_m,
+            side=self.setback_side_m, road_side=self._road_side(plan),
+        )
+        if not env:
+            return ""
+        return f'<polygon class="buildable-envelope" points="{self._polygon_svg_points(env)}"/>'
+
+    def _render_setbacks(self, plan):
+        from beld.site import compute_setback_envelope
+        b = self._plot_boundary(plan)
+        if not b:
+            return ""
+        env = compute_setback_envelope(
+            b, front=self.setback_front_m, rear=self.setback_rear_m,
+            side=self.setback_side_m, road_side=self._road_side(plan),
+        )
+        if not env:
+            return ""
+        return f'<polygon class="setback-line" points="{self._polygon_svg_points(env)}"/>'
+
+    def _render_sun_path(self, plan):
+        from beld.site import sun_path_points
+        b = self._plot_boundary(plan)
+        if not b:
+            return ""
+        xs = [p[0] for p in b]; ys = [p[1] for p in b]
+        cx = (min(xs) + max(xs)) / 2
+        cy = (min(ys) + max(ys)) / 2
+        size = min(max(xs) - min(xs), max(ys) - min(ys))
+        R = size * 0.4
+        parts = []
+        for dec, cls in [(23.44, "sunpath-summer"), (-23.44, "sunpath-winter")]:
+            pts = sun_path_points(22.3, dec, 3)
+            if len(pts) < 2:
+                continue
+            sp2 = []
+            for x_n, y_n, _ in pts:
+                x = cx + x_n * R
+                y = cy + y_n * R
+                sx, sy = self._to_svg(x, y)
+                sp2.append(f"{sx:.1f},{sy:.1f}")
+            parts.append(f'<polyline class="{cls}" points="{" ".join(sp2)}"/>')
+        return "".join(parts)
+
+    def _render_gate(self, plan):
+        from beld.site import compute_gate_and_driveway
+        b = self._plot_boundary(plan)
+        if not b:
+            return ""
+        info = compute_gate_and_driveway(b, getattr(plan, "rooms", []),
+                                          road_side=self._road_side(plan))
+        if not info:
+            return ""
+        ax, ay = info["gate_a"]; bx, by = info["gate_b"]
+        asx, asy = self._to_svg(ax, ay)
+        bsx, bsy = self._to_svg(bx, by)
+        cx, cy = info["gate_center"]
+        rs = info.get("road_side", "north")
+        if rs == "north": px, py = ax, ay + 0.4; qx, qy = bx, by + 0.4
+        elif rs == "south": px, py = ax, ay - 0.4; qx, qy = bx, by - 0.4
+        elif rs == "east": px, py = ax + 0.4, ay; qx, qy = bx + 0.4, by
+        else: px, py = ax - 0.4, ay; qx, qy = bx - 0.4, by
+        psx, psy = self._to_svg(px, py)
+        qsx, qsy = self._to_svg(qx, qy)
+        if rs == "north": lx, ly = cx, cy + 0.8
+        elif rs == "south": lx, ly = cx, cy - 0.8
+        elif rs == "east": lx, ly = cx + 0.8, cy
+        else: lx, ly = cx - 0.8, cy
+        lsx, lsy = self._to_svg(lx, ly)
+        return "".join([
+            f'<line class="gate-line" x1="{asx:.1f}" y1="{asy:.1f}" x2="{bsx:.1f}" y2="{bsy:.1f}"/>',
+            f'<line class="gate-post" x1="{asx:.1f}" y1="{asy:.1f}" x2="{psx:.1f}" y2="{psy:.1f}"/>',
+            f'<line class="gate-post" x1="{bsx:.1f}" y1="{bsy:.1f}" x2="{qsx:.1f}" y2="{qsy:.1f}"/>',
+            f'<text class="gate-label" x="{lsx:.1f}" y="{lsy:.1f}" text-anchor="middle">GATE</text>',
+        ])
+
+    def _render_driveway(self, plan):
+        from beld.site import compute_gate_and_driveway
+        b = self._plot_boundary(plan)
+        if not b:
+            return ""
+        info = compute_gate_and_driveway(b, getattr(plan, "rooms", []),
+                                          road_side=self._road_side(plan))
+        if not info:
+            return ""
+        path = info["driveway_path"]
+        if len(path) < 2:
+            return ""
+        pts = []
+        for x, y in path:
+            sx, sy = self._to_svg(x, y)
+            pts.append(f"{sx:.1f},{sy:.1f}")
+        return f'<polyline class="driveway" points="{" ".join(pts)}"/>'

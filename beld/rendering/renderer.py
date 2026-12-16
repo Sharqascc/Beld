@@ -82,6 +82,23 @@ class SVGRenderer(SVGTransformMixin, SVGElementMixin):
             lines.append(self._render_plot_label(boundary))
         lines.append(self._render_compass())
 
+        if getattr(self, "draw_setbacks", True):
+            try:
+                lines.append(self._render_buildable_envelope(plan))
+                lines.append(self._render_setbacks(plan))
+            except Exception:
+                pass
+        if getattr(self, "draw_sunpath", True):
+            try:
+                lines.append(self._render_sun_path(plan))
+            except Exception:
+                pass
+        if getattr(self, "draw_driveway", True):
+            try:
+                lines.append(self._render_driveway(plan))
+                lines.append(self._render_gate(plan))
+            except Exception:
+                pass
         for room in plan.rooms:
             lines.append(self._render_room(room))
         for wall in plan.walls:
