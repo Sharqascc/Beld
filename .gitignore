@@ -8,3 +8,8 @@ build/
 dist/
 *.svg
 out.json
+
+output_layout_v10.json
+output_layout_v10.svg
+output_*.json
+output_*.svg

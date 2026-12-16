@@ -177,7 +177,7 @@ class FloorPlanPipeline:
         # Stage 3 — openings
         room_map = {r.id: r for r in rooms}
         placer = self.make_placer()
-        doors, windows = placer.place(exterior_walls, interior_walls, room_map)
+        doors, windows = placer.place(exterior_walls, interior_walls, room_map, road_side=getattr(self, "road_side", None))
 
         # Stage 4 — assemble
         plan = self.assemble(rooms, walls, exterior_walls, interior_walls, doors, windows)

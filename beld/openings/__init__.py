@@ -1,19 +1,5 @@
 """
-beld.openings
--------------
-Door and window placement strategies.
-
-Sub-modules
-~~~~~~~~~~~
-* priority   — room-type priority table used by door placement
-* doors      — interior and exterior door placement
-* windows    — exterior window placement
-* placer     — high-level orchestrator that combines the above
-
-Public API
-~~~~~~~~~~
-    from beld.openings import OpeningPlacer
-    doors, windows = OpeningPlacer().place(walls, room_map)
+beld.openings — Door and window placement strategies.
 """
 
 from __future__ import annotations
@@ -31,7 +17,7 @@ from beld.geometry import (
 
 
 # ===========================================================================
-# Priority table
+# Priority table + door topology
 # ===========================================================================
 
 _ROOM_PRIORITY: Dict[str, int] = {
@@ -41,14 +27,93 @@ _ROOM_PRIORITY: Dict[str, int] = {
     "closet": 3, "storage": 3, "pantry": 3,
 }
 
+_ALLOWED_INTERIOR_PAIRS = {
+    frozenset({"living", "corridor"}),
+    frozenset({"kitchen", "corridor"}),
+    frozenset({"dining", "corridor"}),
+    frozenset({"bedroom", "corridor"}),
+    frozenset({"bathroom", "corridor"}),
+    frozenset({"corridor", "corridor"}),
+    frozenset({"corridor", "entry"}),
+    frozenset({"corridor", "entrance"}),
+    frozenset({"corridor", "hallway"}),
+    frozenset({"corridor", "parking"}),
+    frozenset({"corridor", "utility"}),
+    frozenset({"living", "kitchen"}),
+    frozenset({"living", "dining"}),
+    frozenset({"kitchen", "dining"}),
+    frozenset({"living", "hallway"}),
+    frozenset({"kitchen", "hallway"}),
+    frozenset({"bedroom", "bathroom"}),
+    frozenset({"bedroom", "hallway"}),
+    frozenset({"living", "entry"}),
+    frozenset({"living", "entrance"}),
+    frozenset({"entry", "parking"}),
+    frozenset({"entry", "entrance"}),
+    frozenset({"entry", "hallway"}),
+    frozenset({"living", "bedroom"}),
+    frozenset({"bathroom", "hallway"}),
+    frozenset({"hallway", "utility"}),
+}
+
+_FORBIDDEN_INTERIOR_PAIRS = {
+    frozenset({"kitchen", "bathroom"}),
+    frozenset({"kitchen", "bedroom"}),
+    frozenset({"living", "bathroom"}),
+    frozenset({"dining", "bathroom"}),
+    frozenset({"bedroom", "dining"}),
+    frozenset({"bedroom", "bedroom"}),
+    frozenset({"living", "parking"}),
+    frozenset({"kitchen", "parking"}),
+    frozenset({"dining", "parking"}),
+}
+
+_MAX_DOORS_PER_ROOM = {
+    "parking": 1, "bathroom": 1, "bedroom": 2, "kitchen": 2,
+    "living": 3, "dining": 2, "corridor": 10, "hallway": 6,
+    "entry": 2, "entrance": 2, "utility": 1, "store": 1,
+    "study": 2, "office": 2,
+}
+
 
 def room_priority(room_type: str) -> int:
     return _ROOM_PRIORITY.get(room_type.lower(), 5)
 
 
+def _max_doors(room_type: str) -> int:
+    return _MAX_DOORS_PER_ROOM.get((room_type or "").lower(), 2)
+
+
+def is_interior_door_allowed(room_a_type: str, room_b_type: str) -> bool:
+    pair = frozenset({(room_a_type or "").lower(), (room_b_type or "").lower()})
+    if pair in _FORBIDDEN_INTERIOR_PAIRS:
+        return False
+    return pair in _ALLOWED_INTERIOR_PAIRS
+
+
 # ===========================================================================
 # Interior door placement
 # ===========================================================================
+
+def _make_door(seg: WallSegment, center_t: float, width: float) -> Door:
+    half_t = (width / 2) / seg.length
+    cx, cy = point_on_segment(seg, center_t)
+    hx, hy = point_on_segment(seg, center_t - half_t)
+    return Door(
+        wall_id=seg.wall_id,
+        center=(cx, cy),
+        width=width,
+        room_a=seg.room_a,
+        room_b=seg.room_b,
+        wall_angle=seg.angle,
+        swing_side="right",
+        swing_radius=width,
+        hinge_point=(hx, hy),
+        open_angle_deg=90.0,
+        door_type="interior_swing",
+        is_exterior=False,
+    )
+
 
 def _try_place_door(
     seg: WallSegment,
@@ -56,41 +121,30 @@ def _try_place_door(
     end_clearance: float = 0.35,
     min_wall_length: float = 1.5,
 ) -> Optional[Door]:
-    """
-    Attempt to place a single interior door on seg.
-
-    Tries centre first, then ⅓ and ⅔ positions.
-    Returns None if the wall is too short or every position fails clearance.
-    """
     if seg.exterior or not seg.room_a or not seg.room_b:
         return None
-    if seg.length < max(width + 2 * end_clearance, min_wall_length):
+
+    needed_standard = max(width + 2 * end_clearance, min_wall_length)
+    needed_tight = width + 0.2
+
+    if seg.length >= needed_standard:
+        clear_t = end_clearance / seg.length
+        half_t = (width / 2) / seg.length
+        for center_t in (0.5, 0.33, 0.67):
+            if center_t - half_t < clear_t or center_t + half_t > 1 - clear_t:
+                continue
+            return _make_door(seg, center_t, width)
         return None
 
-    clear_t = end_clearance / seg.length
-    half_t = (width / 2) / seg.length
-
-    for center_t in (0.5, 0.33, 0.67):
-        if center_t - half_t < clear_t or center_t + half_t > 1 - clear_t:
-            continue
-
-        cx, cy = point_on_segment(seg, center_t)
-        hx, hy = point_on_segment(seg, center_t - half_t)
-
-        return Door(
-            wall_id=seg.wall_id,
-            center=(cx, cy),
-            width=width,
-            room_a=seg.room_a,
-            room_b=seg.room_b,
-            wall_angle=seg.angle,
-            swing_side="right",
-            swing_radius=width,
-            hinge_point=(hx, hy),
-            open_angle_deg=90.0,
-            door_type="interior_swing",
-            is_exterior=False,
-        )
+    if seg.length >= needed_tight:
+        tight_clear = (seg.length - width) / 2 / seg.length
+        half_t = (width / 2) / seg.length
+        center_t = 0.5
+        if center_t - half_t < tight_clear - 1e-9:
+            return None
+        if center_t + half_t > 1 - tight_clear + 1e-9:
+            return None
+        return _make_door(seg, center_t, width)
 
     return None
 
@@ -100,47 +154,62 @@ def place_interior_doors(
     room_map: Dict[str, Room],
     door_width: float = 0.9,
 ) -> Tuple[List[Door], OccupiedList]:
-    """
-    Place one door per unique room-pair connection, prioritised by room type.
-
-    Returns (doors, occupied) so callers can pass occupied downstream.
-    """
     occupied: OccupiedList = []
     doors: List[Door] = []
     seen_connections: set = set()
+    door_counts: Dict[str, int] = {}
 
-    # Group interior walls by the room-pair they connect
     connections: Dict[Tuple[str, str], List[WallSegment]] = {}
     for seg in walls:
         if not seg.exterior and seg.room_a and seg.room_b:
-            key = tuple(sorted((seg.room_a, seg.room_b)))  # type: ignore[arg-type]
-            connections.setdefault(key, []).append(seg)  # type: ignore[arg-type]
+            key = tuple(sorted((seg.room_a, seg.room_b)))
+            connections.setdefault(key, []).append(seg)
 
-    # Sort connections: highest combined room priority first
+    def pair_allowed(a_id: str, b_id: str) -> bool:
+        ra = room_map.get(a_id)
+        rb = room_map.get(b_id)
+        if not ra or not rb:
+            return False
+        return is_interior_door_allowed(ra.room_type, rb.room_type)
+
+    def has_capacity(rid: str) -> bool:
+        r = room_map.get(rid)
+        if not r:
+            return False
+        return door_counts.get(rid, 0) < _max_doors(r.room_type)
+
     ranked = sorted(
         connections.items(),
         key=lambda kv: max(
-            room_priority(room_map[kv[0][0]].room_type),
-            room_priority(room_map[kv[0][1]].room_type),
+            room_priority(room_map[kv[0][0]].room_type)
+            if kv[0][0] in room_map else 5,
+            room_priority(room_map[kv[0][1]].room_type)
+            if kv[0][1] in room_map else 5,
         ),
         reverse=True,
     )
 
     for (room_a, room_b), segs in ranked:
-        if (room_a, room_b) in seen_connections or (room_b, room_a) in seen_connections:
+        if (room_a, room_b) in seen_connections:
+            continue
+        if not pair_allowed(room_a, room_b):
+            continue
+        if not has_capacity(room_a) or not has_capacity(room_b):
             continue
 
-        # Use the longest shared wall segment
         best = max(segs, key=lambda s: s.length)
         door = _try_place_door(best, width=door_width)
-
-        if door:
-            ct = point_to_t(best, door.center)
-            ht = (door.width / 2) / best.length
-            if interval_free(occupied, best.wall_id, ct - ht, ct + ht):
-                doors.append(door)
-                mark_interval(occupied, best.wall_id, ct - ht, ct + ht, "door")
-                seen_connections.add((room_a, room_b))
+        if not door:
+            continue
+        ct = point_to_t(best, door.center)
+        ht = (door.width / 2) / best.length
+        if not interval_free(occupied, best.wall_id, ct - ht, ct + ht):
+            continue
+        doors.append(door)
+        mark_interval(occupied, best.wall_id, ct - ht, ct + ht, "door")
+        door_counts[room_a] = door_counts.get(room_a, 0) + 1
+        door_counts[room_b] = door_counts.get(room_b, 0) + 1
+        seen_connections.add((room_a, room_b))
 
     return doors, occupied
 
@@ -149,20 +218,38 @@ def place_interior_doors(
 # Exterior door placement
 # ===========================================================================
 
+_EXT_DOOR_PRIORITY = {
+    "entry": 10, "entrance": 10, "porch": 9, "foyer": 9,
+    "living": 8, "corridor": 7, "hallway": 7, "dining": 6,
+    "kitchen": 4, "parking": 3, "bedroom": 2, "bathroom": 1,
+}
+
+
+def _room_type_for_wall(seg: WallSegment, room_map: Optional[Dict[str, Room]]) -> str:
+    if not room_map:
+        return ""
+    for rid in (seg.room_a, seg.room_b):
+        if rid and rid in room_map:
+            return (room_map[rid].room_type or "").lower()
+    return ""
+
+
 def place_exterior_door(
     exterior_walls: List[WallSegment],
     occupied: OccupiedList,
+    room_map: Optional[Dict[str, Room]] = None,
     width: float = 0.9,
     min_wall_length: float = 2.0,
 ) -> Optional[Door]:
-    """
-    Place a single exterior entry door on the longest suitable exterior wall.
-    """
     candidates = [w for w in exterior_walls if w.length >= min_wall_length]
     if not candidates:
         return None
 
-    seg = max(candidates, key=lambda w: w.length)
+    def wall_key(w: WallSegment):
+        rt = _room_type_for_wall(w, room_map)
+        return (_EXT_DOOR_PRIORITY.get(rt, 2), w.length)
+
+    seg = max(candidates, key=wall_key)
     cx, cy = seg.midpoint
     half_t = (width / 2) / seg.length
     hx, hy = point_on_segment(seg, 0.5 - half_t)
@@ -181,11 +268,83 @@ def place_exterior_door(
         door_type="exterior_swing",
         is_exterior=True,
     )
-
-    # Register in occupied so windows don't overlap
     ct = point_to_t(seg, (cx, cy))
     mark_interval(occupied, seg.wall_id, ct - half_t, ct + half_t, "exterior_door")
     return door
+
+
+# ===========================================================================
+# Vehicle gate placement (parking rooms)
+# ===========================================================================
+
+def _wall_side_of(seg: WallSegment, room) -> str:
+    cx, cy = room.polygon.centroid.x, room.polygon.centroid.y
+    mx, my = seg.midpoint
+    dx, dy = mx - cx, my - cy
+    if abs(dx) > abs(dy):
+        return "east" if dx > 0 else "west"
+    return "north" if dy > 0 else "south"
+
+
+def place_parking_gates(
+    exterior_walls: List[WallSegment],
+    occupied: OccupiedList,
+    room_map: Dict[str, Room],
+    road_side: Optional[str] = None,
+    gate_width: float = 2.4,
+) -> List[Door]:
+    """Place one wide vehicle gate on the street-facing wall of each parking room."""
+    gates: List[Door] = []
+
+    parking_rooms = [(rid, r) for rid, r in room_map.items()
+                     if (r.room_type or "").lower() == "parking"]
+
+    for rid, room in parking_rooms:
+        cand = [w for w in exterior_walls if rid in (w.room_a, w.room_b)]
+        if not cand:
+            try:
+                from shapely.geometry import Point
+                cand = [w for w in exterior_walls
+                        if room.polygon.boundary.distance(Point(w.midpoint)) < 0.1]
+            except Exception:
+                cand = []
+        if not cand:
+            continue
+
+        def _key(w):
+            side = _wall_side_of(w, room)
+            road_mismatch = 0
+            if road_side:
+                road_mismatch = 0 if side == road_side.lower() else 1
+            return (road_mismatch, w.length, -w.midpoint[1])
+
+        cand.sort(key=_key)
+
+        for seg in cand:
+            width = min(gate_width, seg.length - 0.2)
+            if width < 1.5:
+                continue
+            ct = 0.5
+            half_t = (width / 2) / seg.length
+            if not interval_free(occupied, seg.wall_id, ct - half_t, ct + half_t):
+                continue
+
+            cx, cy = point_on_segment(seg, ct)
+            hx, hy = point_on_segment(seg, max(0.0, ct - half_t))
+            gate = Door(
+                wall_id=seg.wall_id, center=(cx, cy), width=width,
+                room_a=seg.room_a, room_b=seg.room_b,
+                wall_angle=seg.angle, swing_side="right", swing_radius=width,
+                hinge_point=(hx, hy), open_angle_deg=90.0,
+                door_type="vehicle_gate", is_exterior=True,
+            )
+            gates.append(gate)
+            mark_interval(occupied, seg.wall_id, ct - half_t, ct + half_t, "vehicle_gate")
+            break
+
+    return gates
+
+
 
 
 # ===========================================================================
@@ -205,12 +364,9 @@ def place_windows_on_wall(
     end_clearance: float = 0.4,
     max_windows: int = 2,
 ) -> List[Window]:
-    """
-    Generate candidate Window objects for a single exterior wall.
-
-    Does NOT check occupancy — the caller handles that via occupied list.
-    """
     if not seg.exterior:
+        return []
+    if (room_type or "").lower() in ("parking", "entry"):
         return []
 
     widths = {**_DEFAULT_WINDOW_WIDTHS, **(width_by_room_type or {})}
@@ -218,7 +374,11 @@ def place_windows_on_wall(
 
     usable = seg.length - 2 * end_clearance
     if usable < w:
-        return []
+        if room_type == "bathroom" and seg.length >= w + 0.2:
+            end_clearance = max(0.1, (seg.length - w) / 2)
+            usable = seg.length - 2 * end_clearance
+        if usable < w:
+            return []
 
     min_spacing = 0.3
     n = min(int((usable + min_spacing) / (w + min_spacing)), max_windows)
@@ -256,27 +416,10 @@ def place_windows_on_wall(
 
 
 # ===========================================================================
-# High-level placer (orchestrates everything above)
+# Orchestrator
 # ===========================================================================
 
 class OpeningPlacer:
-    """
-    Orchestrates door and window placement for a complete set of walls.
-
-    Parameters
-    ----------
-    door_width : float
-        Standard interior door leaf width in metres (default 0.9 m).
-    exterior_door_width : float
-        Exterior entry door width in metres (default 0.9 m).
-    width_by_room_type : dict, optional
-        Override default window widths per room type.
-    add_exterior_door : bool
-        Whether to add one exterior entry door (default True).
-    max_windows_per_wall : int
-        Maximum windows per exterior wall (default 2).
-    """
-
     def __init__(
         self,
         door_width: float = 0.9,
@@ -296,34 +439,35 @@ class OpeningPlacer:
         exterior_walls: List[WallSegment],
         interior_walls: List[WallSegment],
         room_map: Dict[str, Room],
+        road_side: Optional[str] = None,
     ) -> Tuple[List[Door], List[Window]]:
-        """
-        Place all openings and return (doors, windows).
-        """
         # 1. Interior doors
         doors, occupied = place_interior_doors(
             interior_walls, room_map, door_width=self.door_width
         )
 
-        # 2. Exterior entry door
+        # 2. Pedestrian exterior door (front door)
         if self.add_exterior_door:
             ext_door = place_exterior_door(
-                exterior_walls, occupied, width=self.exterior_door_width
+                exterior_walls, occupied, room_map=room_map,
+                width=self.exterior_door_width,
             )
             if ext_door:
                 doors.append(ext_door)
 
-        # 3. Windows (skip walls already occupied by exterior door)
+        # 2b. Vehicle gates on parking rooms (street-facing)
+        gates = place_parking_gates(
+            exterior_walls, occupied, room_map, road_side=road_side
+        )
+        doors.extend(gates)
+
+        # 3. Windows
         windows: List[Window] = []
         for seg in exterior_walls:
-            room_type = None
-            if seg.room_a and seg.room_a in room_map:
-                room_type = room_map[seg.room_a].room_type
-            elif seg.room_b and seg.room_b in room_map:
-                room_type = room_map[seg.room_b].room_type
-
+            rt = _room_type_for_wall(seg, room_map) or None
             for win in place_windows_on_wall(
-                seg, room_type, self.width_by_room_type, max_windows=self.max_windows_per_wall
+                seg, rt, self.width_by_room_type,
+                max_windows=self.max_windows_per_wall,
             ):
                 ct = point_to_t(seg, win.center)
                 ht = (win.width / 2) / seg.length

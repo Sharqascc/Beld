@@ -1,10 +1,11 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional, Tuple
 
 from shapely.geometry import Polygon
 
 from beld.models import Room
+
 
 @dataclass
 class ParkingSpec:
@@ -14,17 +15,54 @@ class ParkingSpec:
     reserve_front_yard: bool = True
 
 
-def add_parking_zone(envelope: Polygon, rooms: List[Room], slots: int = 1, orientation: str = "horizontal") -> List[Room]:
+def reserve_parking(envelope: Polygon, slots: int = 1,
+                    road_side: str = "north") -> Tuple[Optional[Room], Polygon]:
+    """Reserve a parking bay at the road edge.
+
+    Only the bay column is removed from the usable envelope, so the
+    remaining frontage stays available for rooms.
+    """
     if slots <= 0:
-        return rooms
+        return None, envelope
+
+    spec = ParkingSpec(slots=slots)
     minx, miny, maxx, maxy = envelope.bounds
-    w = maxx - minx
-    h = maxy - miny
-    if orientation == "vertical":
-        depth = min(max(5.0, h * 0.12), h * 0.2)
-        poly = Polygon([(minx, maxy - depth), (maxx, maxy - depth), (maxx, maxy), (minx, maxy)])
+    W, H = maxx - minx, maxy - miny
+
+    if road_side not in ("north", "south", "east", "west"):
+        return None, envelope
+
+    if road_side in ("north", "south"):
+        bay_w = min(slots * spec.slot_width_m, W)
+        bay_d = spec.slot_length_m
+        if H <= bay_d + 4.0 or W <= bay_w + 6.0:
+            return None, envelope
+        if road_side == "north":
+            park = Polygon([(minx, maxy - bay_d), (minx + bay_w, maxy - bay_d),
+                            (minx + bay_w, maxy), (minx, maxy)])
+        else:
+            park = Polygon([(minx, miny), (minx + bay_w, miny),
+                            (minx + bay_w, miny + bay_d), (minx, miny + bay_d)])
+        # rooms occupy the column to the right of the parking bay
+        usable = Polygon([(minx + bay_w, miny), (maxx, miny),
+                          (maxx, maxy), (minx + bay_w, maxy)])
     else:
-        width = min(max(5.0, w * 0.18), w * 0.3)
-        poly = Polygon([(minx, miny), (minx + width, miny), (minx + width, maxy), (minx, maxy)])
-    rooms.append(Room(f"Parking_{slots}", poly, "parking", float(poly.area)))
-    return rooms
+        bay_d = spec.slot_length_m
+        bay_w = min(slots * spec.slot_width_m, H)
+        if W <= bay_d + 6.0 or H <= bay_w + 4.0:
+            return None, envelope
+        if road_side == "west":
+            park = Polygon([(minx, miny), (minx + bay_d, miny),
+                            (minx + bay_d, miny + bay_w), (minx, miny + bay_w)])
+            usable = Polygon([(minx + bay_d, miny), (maxx, miny),
+                              (maxx, maxy), (minx + bay_d, maxy)])
+        else:
+            park = Polygon([(maxx - bay_d, miny), (maxx, miny),
+                            (maxx, miny + bay_w), (maxx - bay_d, miny + bay_w)])
+            usable = Polygon([(minx, miny), (maxx - bay_d, miny),
+                              (maxx - bay_d, maxy), (minx, maxy)])
+
+    if park.is_empty or park.area <= 0 or usable.is_empty or usable.area <= 0:
+        return None, envelope
+
+    return Room(f"Parking_{slots}", park, "parking", float(park.area)), usable
