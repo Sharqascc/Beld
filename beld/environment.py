@@ -30,8 +30,13 @@ def _perimeter(poly):
     return 2.0 * ((b[2] - b[0]) + (b[3] - b[1]))
 
 
-def room_wwr(room, windows, floor_height=3.0):
-    """Window-to-wall ratio for one room: glazed area / (perimeter * floor_height)."""
+def room_wwr(room, windows, floor_height=3.0, exterior_walls=None):
+    """Window-to-wall ratio.
+
+    When exterior_walls is provided: glazed_area / (exterior_wall_length *
+    floor_height) — the NBC / ISO definition (building envelope only).
+    Falls back to room perimeter * floor_height when exterior_walls is None.
+    """
     poly = getattr(room, "polygon", None)
     if poly is None:
         return None, 0
@@ -41,7 +46,26 @@ def room_wwr(room, windows, floor_height=3.0):
         return 0.0, 0
     glazed = sum((getattr(w, "width", 0) or 0) * (getattr(w, "height", 0) or 0)
                  for w in mine)
-    wall = _perimeter(poly) * floor_height
+    if exterior_walls is not None:
+        import math as _m
+        ext_len = 0.0
+        for w in exterior_walls:
+            ra = getattr(w, "room_a", None)
+            rb = getattr(w, "room_b", None)
+            if ra != rid and rb != rid:
+                continue
+            length = getattr(w, "length", None)
+            if length is None:
+                x1 = getattr(w, "x1", None); y1 = getattr(w, "y1", None)
+                x2 = getattr(w, "x2", None); y2 = getattr(w, "y2", None)
+                if x1 is not None and x2 is not None and y1 is not None and y2 is not None:
+                    length = _m.hypot(x2 - x1, y2 - y1)
+                else:
+                    length = 0.0
+            ext_len += float(length or 0.0)
+        wall = ext_len * floor_height
+    else:
+        wall = _perimeter(poly) * floor_height
     if wall <= 0:
         return None, len(mine)
     return glazed / wall, len(mine)

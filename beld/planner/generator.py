@@ -126,6 +126,38 @@ def generate_layout(brief: LayoutBrief, rules: RuleProfile):
     pipeline.road_side = getattr(brief.site, "road_side", None) or "north"
     plan = pipeline.run(rooms)
 
+    # open_kitchen: drop the wall (and any door/window on it) between Living + Kitchen
+    try:
+        if getattr(brief.preferences, "open_kitchen", False):
+            target = {"living", "kitchen"}
+            dropped = set()
+            for w in list(getattr(plan, "walls", []) or []):
+                ra = str(getattr(w, "room_a", "") or "")
+                rb = str(getattr(w, "room_b", "") or "")
+                ra_type = ra.split("_")[0].lower() if "_" in ra else ra.lower()
+                rb_type = rb.split("_")[0].lower() if "_" in rb else rb.lower()
+                if {ra_type, rb_type} == target:
+                    wid = getattr(w, "wall_id", None)
+                    if wid is not None:
+                        dropped.add(wid)
+            if dropped:
+                plan.walls = [w for w in plan.walls
+                              if getattr(w, "wall_id", None) not in dropped]
+                plan.interior_walls = [w for w in getattr(plan, "interior_walls", [])
+                                       if getattr(w, "wall_id", None) not in dropped]
+                plan.doors = [d for d in getattr(plan, "doors", [])
+                              if getattr(d, "wall_id", None) not in dropped]
+                plan.windows = [w for w in getattr(plan, "windows", [])
+                                if getattr(w, "wall_id", None) not in dropped]
+                if getattr(plan, "metadata", None) is None:
+                    plan.metadata = {}
+                plan.metadata["open_kitchen_merged"] = sorted(dropped)
+                plan.metadata["total_walls"] = len(plan.walls)
+                plan.metadata["interior_walls"] = len(plan.interior_walls)
+                plan.metadata["total_doors"] = len(plan.doors)
+    except Exception:
+        pass
+
     bd = score_breakdown(rooms, brief, rules, envelope=envelope)
     plan.metadata["candidate_score"] = score
     plan.metadata["layout_name"] = best_name

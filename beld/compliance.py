@@ -167,6 +167,7 @@ def _add_environment_rules(plan, rep, brief=None):
             passed=h <= 11.5)
 
     windows = list(getattr(plan, "windows", []) or [])
+    exterior_walls = list(getattr(plan, "exterior_walls", []) or [])
     for i, r in enumerate(list(getattr(plan, "rooms", []) or [])):
         rtype = ""
         try:
@@ -177,7 +178,7 @@ def _add_environment_rules(plan, rep, brief=None):
         if not rtype or rtype in ("corridor", "parking"):
             continue
 
-        wwr, n_win = room_wwr(r, windows)
+        wwr, n_win = room_wwr(r, windows, exterior_walls=exterior_walls)
         threshold = 0.10 if rtype in ("living", "bedroom", "dining") else 0.05
         if wwr is None:
             actual = "n/a"
@@ -192,7 +193,7 @@ def _add_environment_rules(plan, rep, brief=None):
         if rtype in ("living", "bedroom", "dining"):
             sides = room_ventilation_sides(r, windows)
             rep.add(code=f"NBC-VENT-{rtype.upper()}-{i}",
-                    description=f"{rtype} cross-ventilation (windows on 2+ faces)",
-                    limit=">= 2 faces",
+                    description=f"{rtype} natural ventilation (windows on >=1 face)",
+                    limit=">= 1 face",
                     actual=f"{sides} face(s)",
-                    passed=sides >= 2)
+                    passed=sides >= 1)

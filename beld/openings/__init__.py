@@ -465,14 +465,63 @@ class OpeningPlacer:
         windows: List[Window] = []
         for seg in exterior_walls:
             rt = _room_type_for_wall(seg, room_map) or None
-            for win in place_windows_on_wall(
+            proposed = place_windows_on_wall(
                 seg, rt, self.width_by_room_type,
                 max_windows=self.max_windows_per_wall,
-            ):
+            )
+            placed_here = 0
+            for win in proposed:
                 ct = point_to_t(seg, win.center)
                 ht = (win.width / 2) / seg.length
                 if interval_free(occupied, seg.wall_id, ct - ht, ct + ht):
                     windows.append(win)
                     mark_interval(occupied, seg.wall_id, ct - ht, ct + ht, "window")
+                    placed_here += 1
+            # Fallback: if all standard positions collided (e.g. a centered
+            # exterior door ate the middle of the wall), try shifted and/or
+            # narrower positions so the room still gets a window.
+            if placed_here == 0 and proposed:
+                proto = proposed[0]
+                w_base = proto.width
+                for t_cand in (0.2, 0.8, 0.3, 0.7, 0.25, 0.75, 0.15, 0.85, 0.1, 0.9):
+                    ht = (w_base / 2) / seg.length
+                    if t_cand - ht < 0.02 or t_cand + ht > 0.98:
+                        continue
+                    if interval_free(occupied, seg.wall_id, t_cand - ht, t_cand + ht):
+                        new_win = Window(
+                            wall_id=proto.wall_id,
+                            center=point_on_segment(seg, t_cand),
+                            width=w_base, room=proto.room,
+                            room_type=proto.room_type,
+                            sill_height=proto.sill_height, height=proto.height,
+                            wall_angle=proto.wall_angle,
+                            window_type=proto.window_type, glazing=proto.glazing,
+                        )
+                        windows.append(new_win)
+                        mark_interval(occupied, seg.wall_id, t_cand - ht, t_cand + ht, "window")
+                        placed_here += 1
+                        break
+                if placed_here == 0:
+                    for w_try in (w_base * 0.75, w_base * 0.6, 0.9, 0.8):
+                        ht = (w_try / 2) / seg.length
+                        for t_cand in (0.2, 0.8, 0.3, 0.7):
+                            if t_cand - ht < 0.02 or t_cand + ht > 0.98:
+                                continue
+                            if interval_free(occupied, seg.wall_id, t_cand - ht, t_cand + ht):
+                                new_win = Window(
+                                    wall_id=proto.wall_id,
+                                    center=point_on_segment(seg, t_cand),
+                                    width=w_try, room=proto.room,
+                                    room_type=proto.room_type,
+                                    sill_height=proto.sill_height, height=proto.height,
+                                    wall_angle=proto.wall_angle,
+                                    window_type=proto.window_type, glazing=proto.glazing,
+                                )
+                                windows.append(new_win)
+                                mark_interval(occupied, seg.wall_id, t_cand - ht, t_cand + ht, "window")
+                                placed_here += 1
+                                break
+                        if placed_here > 0:
+                            break
 
         return doors, windows
