@@ -86,7 +86,7 @@ def _exterior_exposures(room: Room, ref) -> Dict[str, float]:
     if ref is None:
         return exposures
     try:
-        boundary = ref.boundary if hasattr(ref, "boundary") else ref
+        boundary = ref.boundary if getattr(ref, "geom_type", "") == "Polygon" else ref
         cx, cy = room.polygon.centroid.x, room.polygon.centroid.y
         coords = list(room.polygon.exterior.coords)[:-1]
         for i in range(len(coords)):
