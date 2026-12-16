@@ -1,4 +1,5 @@
 from beld.brief.parser import parse_prompt
+from pathlib import Path
 from beld.rules.loader import load_rules
 from beld.planner.generator import generate_layout, generate_layout_candidates
 from beld.export import export_json, export_svg
@@ -14,6 +15,7 @@ print("CANDIDATES:")
 for name, rooms, s in generate_layout_candidates(brief, rules):
     print(name, s, len(rooms))
 plan = generate_layout(brief, rules)
-export_svg(plan, "/content/Beld/output_layout_v9.svg", renderer=SVGRenderer(scale=40, margin=30))
-export_json(plan, "/content/Beld/output_layout_v9.json")
+OUT_DIR = Path(__file__).resolve().parent.parent
+export_svg(plan, str(OUT_DIR / "output_layout_v9.svg"), renderer=SVGRenderer(scale=40, margin=30))
+export_json(plan, str(OUT_DIR / "output_layout_v9.json"))
 print(plan.metadata)

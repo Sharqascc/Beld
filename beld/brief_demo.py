@@ -1,4 +1,5 @@
 from beld.brief.parser import parse_prompt
+from pathlib import Path
 from beld.rules.loader import load_rules
 from beld.planner.generator import generate_layout
 from beld.export import export_json, export_svg
@@ -8,6 +9,7 @@ prompt = "Design a legal 2 bedroom house for a 500 m2 plot in Vadodara with one 
 brief = parse_prompt(prompt)
 rules = load_rules("beld/india_vadodara_rules.yaml", jurisdiction="vadodara")
 plan = generate_layout(brief, rules)
-export_svg(plan, "/content/Beld/output_layout.svg", renderer=SVGRenderer(scale=40, margin=30))
-export_json(plan, "/content/Beld/output_layout.json")
+OUT_DIR = Path(__file__).resolve().parent.parent
+export_svg(plan, str(OUT_DIR / "output_layout.svg"), renderer=SVGRenderer(scale=40, margin=30))
+export_json(plan, str(OUT_DIR / "output_layout.json"))
 print(plan.metadata)

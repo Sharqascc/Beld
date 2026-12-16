@@ -13,8 +13,10 @@ from shapely.ops import unary_union
 @pytest.fixture(scope="module")
 def plan():
     import runpy, sys
-    sys.path.insert(0, "/content/Beld")
-    return runpy.run_path("/content/Beld/beld/brief_demo_v10.py")["plan"]
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root))
+    return runpy.run_path(str(root / "beld" / "brief_demo_v10.py"))["plan"]
 
 
 @pytest.fixture(scope="module")
